@@ -347,6 +347,46 @@ def outliers(dataset: xr.Dataset, variables: list) -> pd.DataFrame:
 
     return outliers_df
 
+def get_outliers(dataset: xr.Dataset, variables: list) -> pd.DataFrame:
+    """
+    Identify outliers in each variable of an xarray Dataset and return a DataFrame.
+
+    Parameters:
+    - dataset (xr.Dataset): The input xarray Dataset.
+    - variables (list): List of variables to calculate outliers.
+
+    Returns:
+    - pd.DataFrame: A DataFrame containing information about outliers for each variable.
+    """
+    outliers_info = []
+    for var in variables:
+        data = dataset[var]
+        dims = data.dims
+        data = data.chunk({dim: -1 for dim in dims})
+        Q1, Q3 = data.quantile([0.25, 0.75])
+        IQR = Q3 - Q1
+
+        lower_bound = Q1 - 1.5 * IQR
+        upper_bound = Q3 + 1.5 * IQR
+
+        outliers = (
+            xr.where((data < lower_bound) | (data > upper_bound), 1, 0)
+            .sum()
+            .compute(scheduler="threads")
+        )
+        outliers_info.append(
+            (
+                var,
+                outliers.item(),
+            )
+        )
+    outliers_df = pd.DataFrame(
+        outliers_info,
+        columns=["Variable", "Outliers Count"],
+    )
+
+    return outliers_df
+
 def calculate_mean(dataset: xr.Dataset, variables: list, longitude: float, latitude: float, dims: list = None):
     '''
     Calculate the mean of specified variables at a given latitude and longitude.
@@ -409,3 +449,66 @@ def temporal_interpolation(dataset, variables: list, method='linear', dim='time'
         interpolated_dataset[var] = data
 
     return interpolated_dataset
+
+def interpolate_missing_data(dataset: xr.Dataset, var: str):
+    """
+    Desc
+    ----
+    This function interpolates the missing values in a variable in the dataset over the latitude, longitude and time dimensions
+
+    Args
+    ----
+    dataset : xr.Dataset
+        The dataset containing the variable
+    var : str
+        The dataset variable to replace the missing values
+    """
+    data = select_variable_data(dataset, var)
+    print(var)
+    # check if the variable has latitude dimension
+    if "latitude" in data.dims:
+        data = data.chunk({"latitude": -1})
+        data = data.sortby("latitude").interpolate_na(dim="latitude")
+    # check if the variable has longitude dimension
+    if "longitude" in data.dims:
+        data = data.chunk({"longitude": -1})
+        data = data.sortby("longitude").interpolate_na(dim="longitude")
+    if "time" in data.dims:
+        data = data.chunk({"time": -1})
+        data = data.sortby("time").interpolate_na(dim="time").compute()
+    data = data.fillna(0).compute()
+
+    return data
+
+
+def winsorize_xarray_IQR(
+    dataset: xr.Dataset, variables: list, iqr_multiplier: float = 1.5
+) -> xr.Dataset:
+    """
+    Winsorizes outliers in specified variables of an xarray Dataset based on IQR.
+
+    Args:
+        dataset: The xarray Dataset containing the data.
+        variables: A list of variables to winsorize.
+        iqr_multiplier: A factor multiplied by the IQR to define the winsorization window.
+
+    Returns:
+        A new xarray Dataset with winsorized data.
+    """
+
+    for var in variables:
+        data = dataset[var]
+        dims = data.dims
+        data = data.chunk({dim: -1 for dim in dims})
+        Q1 = data.quantile(0.25).compute().item()
+        Q3 = data.quantile(0.75).compute().item()
+        IQR = Q3 - Q1
+
+        # Define lower and upper bounds based on IQR and multiplier
+        lower_bound = Q1 - iqr_multiplier * IQR
+        upper_bound = Q3 + iqr_multiplier * IQR
+
+        # Replace only values outside the bounds
+        dataset[var] = data.where(data < lower_bound, lower_bound)
+        dataset[var] = data.where(data > upper_bound, upper_bound)
+    return dataset
