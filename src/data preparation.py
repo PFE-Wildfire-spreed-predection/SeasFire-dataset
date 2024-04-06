@@ -1,8 +1,8 @@
 import xarray as xr
 import numpy as np
 import os
-import inspect
 import tensorflow as tf
+import inspect
 
 from utils import *
 
@@ -52,6 +52,24 @@ def select_feature(ds, list_feature):
     ds = ds[list_feature]
     return ds
 
+def serialize_example(inputs, target):
+    # Create a dictionary mapping the feature name to the tf.Example-compatible data type.
+    feature = {
+        'inputs': tf.train.Feature(float_list=tf.train.FloatList(value=inputs.flatten())),
+        'target': tf.train.Feature(float_list=tf.train.FloatList(value=target.flatten()))
+    }
+    
+    # Create a Features message using tf.train.Example.
+    example_proto = tf.train.Example(features=tf.train.Features(feature=feature))
+    return example_proto.SerializeToString()
+
+def write_tfrecord_file(dataset, filename):
+    # Write TFRecord file
+    with tf.io.TFRecordWriter(filename) as writer:
+        for inputs, target in dataset:
+            example = serialize_example(inputs, target)
+            writer.write(example)
+
 def Create_tf_dataset(data):
     fn_name = inspect.currentframe().f_code.co_name
     print(f"{fn_name} | Starting creation of shifted dataset...")
@@ -87,38 +105,23 @@ def Create_tf_dataset(data):
         # Merge shifted datasets
         merged = xr.merge([ds_1, ds_2], join="outer")
 
-        # Save the merged dataset as .nc file
-        nc_file_path = os.path.join(folder, "shifted_dataset.nc")
-        merged.to_netcdf(nc_file_path)
+        # Extract values from xarray Dataset
+        input_tensors = [merged[feature].values for feature in features]
+        target_tensors = [merged[label].values for label in labels]
 
-        print(f"{fn_name} | Saved shifted dataset to {nc_file_path}")
+        # Stack input variables into an 11x128x128 tensor
+        inputs_stacked = np.stack(input_tensors, axis=0)
 
-        # Process the saved NetCDF file and convert it to TFRecord
-        tfrecord_file_path = os.path.join(folder, "dataset.tfrecord")
-        process_nc_to_tfrecord(nc_file_path, tfrecord_file_path)
+        # Save TFRecord file
+        tfrecord_file_path = os.path.join(folder, "shifted_dataset.tfrecord")
+        write_tfrecord_file(zip(inputs_stacked, target_tensors), tfrecord_file_path)
 
-        print(f"{fn_name} | Saved TFRecord dataset to {tfrecord_file_path}")
+        print(f"{fn_name} | Saved shifted dataset to {tfrecord_file_path}")
 
     print("-------------------------------------------------------")
 
-def process_nc_to_tfrecord(nc_file_path, tfrecord_file_path):
-    # Read NetCDF file
-    ds = xr.open_dataset(nc_file_path)
 
-    # Convert xarray dataset to numpy array
-    driver_data = np.stack([ds[var].values for var in ds.data_vars], axis=-1).astype(np.float32)
 
-    # Write data to TFRecord
-    with tf.io.TFRecordWriter(tfrecord_file_path) as writer:
-        for i in range(len(driver_data)):
-            features = {}
-            for j, data in enumerate(driver_data[i]):
-                feature_name = f"driver{j+1}"
-                features[feature_name] = tf.train.Feature(float_list=tf.train.FloatList(value=data.flatten()))
-            example = tf.train.Example(features=tf.train.Features(feature=features))
-            writer.write(example.SerializeToString())
-    
- 
 def main():
     # Load the dataset
     ds = xr.open_zarr(ds_path)
