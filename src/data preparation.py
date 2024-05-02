@@ -19,18 +19,18 @@ shift_list = [0, 1, 2]
 target_source = 'fire_mask'
 
 def combine_burned_areas(ds):
-    # combine fcci ba and gfed ba
+    # combine fcci ba and gwis ba
     fcci = ds.fcci_ba
-    gfed = ds.gfed_ba
+    gwis = ds.gwis_ba
     
     # chek the gfed have nul values
-    mask = np.isnan(gfed)
+    mask = np.isnan(gwis)
     
     # remplace the nan with value from the fcci ba
-    combained_mask = gfed.where(~mask, other=fcci)
+    combained_mask = gwis.where(~mask, other=fcci)
     
     # avrage the values at comun place
-    mean_mask = (gfed + fcci ) / 2
+    mean_mask = (gwis + fcci ) / 2
     
     final_ba = combained_mask.where(mask, other=mean_mask)
     
