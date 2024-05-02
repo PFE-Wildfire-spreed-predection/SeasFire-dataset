@@ -132,14 +132,13 @@ def main(input_file, output_file, list_feature, values=None):
 
 if __name__ == "__main__":
     # Path to input and output files
-    input_file = "./data/SeasFireCube_v3.zarr"
+    input_file = "./data/SeasFireCube_v3_cleaned.zarr"
     output_file = "./data/dataset.tfrecord"
     
     # Years of interest 
     years_of_interest = [ '2021']
 
-    list_feature = ['fcci_ba', 'gwis_ba', 'mslp', 'tp', 'vpd',
-                'sst', 't2m_mean', 'ssr', 'swvl1', 'lst_day', 'ndvi', 'pop_dens',]
+    list_feature = ['fcci_ba', 'gwis_ba', 'ndvi', 'pop_dens',]
 
     # Execute main function
     main(input_file, output_file, list_feature, values=years_of_interest)

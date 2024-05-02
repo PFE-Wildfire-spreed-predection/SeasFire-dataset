@@ -309,7 +309,9 @@ def missing_data(dataset: xr.Dataset) -> pd.DataFrame:
     variables = list(dataset.data_vars)
 
     # Use list comprehension for efficiency
-    missing_data_info = [{'Variable': var, 'Missing Values': dataset[var].isnull().sum().compute().item()} for var in variables]
+    missing_data_info = [{'Variable': var, 'Missing Values': dataset[var].isnull().sum().compute().item(),
+                          'Percentage Missing': (dataset[var].isnull().sum().compute().item() / dataset[var].size) * 100} 
+                         for var in variables]
 
     # Create a DataFrame from the list of dictionaries
     missing_data_df = pd.DataFrame(missing_data_info)
@@ -374,15 +376,20 @@ def get_outliers(dataset: xr.Dataset, variables: list) -> pd.DataFrame:
             .sum()
             .compute(scheduler="threads")
         )
+        
+        total_points = data.size
+        outlier_percentage = (outliers.item() / total_points) * 100
+
         outliers_info.append(
             (
                 var,
                 outliers.item(),
+                outlier_percentage
             )
         )
     outliers_df = pd.DataFrame(
         outliers_info,
-        columns=["Variable", "Outliers Count"],
+        columns=["Variable", "Outliers Count", "Outliers Percentage"],
     )
 
     return outliers_df
