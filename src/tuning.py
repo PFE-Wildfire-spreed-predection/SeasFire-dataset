@@ -14,7 +14,7 @@ class HyperparameterTuner:
         directory="model_tuning",
         project_name="model",
         objective="val_loss",
-        epochs=10,
+        epochs=100,
         steps_per_epoch=None,
         validation_steps=None,
     ):
@@ -78,11 +78,14 @@ class HyperparameterTuner:
 
         # save the hyperparameters and scores in one dataframe
         # Convert lists of dictionaries to DataFrames
+
         df_scores = pd.DataFrame(all_scores)
         df_params = pd.DataFrame(all_params)
 
         # Concatenate DataFrames along column axis
         df = pd.concat([df_params, df_scores], axis=1)
+        # set the all_trias as index
+        df.index = all_trials
 
         # Save DataFrame to CSV
-        df.to_csv(f"{self.directory}/{self.project_name}/all_trials.csv", index=False)
+        df.to_csv(f"{self.directory}/{self.project_name}/{filename}.csv", index=False)
