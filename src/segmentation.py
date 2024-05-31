@@ -172,27 +172,13 @@ if __name__ == "__main__":
     input_file = "./data/SeasFireCube_v3_cleaned.zarr"
     output_file = "./data/dataset.tfrecord"
 
-<<<<<<< HEAD
     # Years of interest
     years_of_interest = ["2021"]
 
-    list_feature = [
-        "fcci_ba",
-        "gwis_ba",
-        "mslp",
-        "tp",
-        "vpd",
-        "sst",
-        "t2m_mean",
-        "ssr",
-        "swvl1",
-        "lst_day",
-        "ndvi",
-        "pop_dens",
-    ]
-=======
-    list_feature = ['fcci_ba', 'gwis_ba', 'ndvi', 'pop_dens',]
->>>>>>> 38ab612b4db895ccd8bae2c91f41f80c969a6b3c
+    list_feature = ['fcci_ba', 'gwis_ba', 'mslp', 'tp', 'rel_hum','lai','biomes',
+                 't2m_mean','t2m_max', 'swvl1', 'lst_day', 'ndvi', 'pop_dens','ws10',
+                 'lccs_class_1', 'lccs_class_2', 'lccs_class_3', 'lccs_class_6', 'lccs_class_7', 'lccs_class_8' ]
+   
 
     # Execute main function
     main(input_file, output_file, list_feature, values=years_of_interest)
