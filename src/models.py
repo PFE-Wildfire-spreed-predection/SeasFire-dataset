@@ -58,7 +58,7 @@ class UNet:
     def __init__(
         self,
         pretrained_weights=None,
-        input_shape=(256, 256, 1),
+        input_shape=(128, 128, 19),
         num_classes=1,
         depth=4,
         init_filters=64,
