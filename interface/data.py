@@ -183,7 +183,7 @@ def plot_cog_direction(mask, next_cog, predicted_cog, title=""):
     # axs[0].set_title(title + " Mask")
 
     # Plot mask with direction arrow
-    axs.imshow(mask, cmap=CMAP9)
+    axs.imshow(mask, cmap=CMAP)
     axs.scatter(cog[1], cog[0], c="r", s=3)
     # Plot direction arrow
     axs.arrow(
@@ -191,7 +191,7 @@ def plot_cog_direction(mask, next_cog, predicted_cog, title=""):
         cog[0],
         next_cog[1],
         next_cog[0],
-        color="blue",
+        color="green",
         head_width=5,
         head_length=5,
     )
@@ -200,7 +200,7 @@ def plot_cog_direction(mask, next_cog, predicted_cog, title=""):
         cog[0],
         predicted_cog[1],
         predicted_cog[0],
-        color="green",
+        color="blue",
         head_width=5,
         head_length=5,
     )
@@ -234,7 +234,6 @@ def center_of_gravity(binary_matrix):
     # Avoid division by zero
     #   row_centers = np.where(row_sums > 0, row_sums / total_mass * np.arange(len(row_sums)), 0)
     if total_mass == 0:
-        print("zeror")
         return (0, 0)
 
     row_centers = np.where(
@@ -253,9 +252,8 @@ def plot_velocity_direction(
 ):
     fig, ax = plt.subplots(figsize=(4, 4))
 
-    print("this is ", pred_velocity)
     # Plot the mask
-    ax.imshow(mask, cmap="gray", interpolation="none")
+    ax.imshow(mask, cmap=CMAP, interpolation="none")
 
     # Ensure the direction vectors are properly formatted
     true_dir_rad = np.arctan2(
@@ -271,7 +269,7 @@ def plot_velocity_direction(
         mask.shape[0] // 2,
         true_velocity * np.cos(true_dir_rad),
         true_velocity * np.sin(true_dir_rad),
-        color="blue",
+        color="bleu",
         head_width=5,
         head_length=5,
         label="True",
