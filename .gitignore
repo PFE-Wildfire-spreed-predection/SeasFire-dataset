@@ -1,5 +1,7 @@
 *.egg-info
 seasfire_v0.3.zip
+/models
 /data
 /pfenv
 /tests
+
