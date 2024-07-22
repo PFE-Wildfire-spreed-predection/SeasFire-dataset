@@ -1,17 +1,23 @@
+
+from tensorflow.keras.models import Model
+import tensorflow as tf
 from tensorflow.keras.layers import (
     Input,
     Conv2D,
     MaxPooling2D,
     Dropout,
-    Conv2DTranspose,
-    concatenate,
+    UpSampling2D,
+    Concatenate,
     BatchNormalization,
+    Activation,
+    Multiply,
+    Add,
+    Conv2DTranspose,
+    concatenate
 )
-from tensorflow.keras.models import Model
-import tensorflow as tf
-
 
 class UNet:
+    
     """
     UNet class represents the U-Net model for image segmentation.
 
@@ -58,7 +64,7 @@ class UNet:
     def __init__(
         self,
         pretrained_weights=None,
-        input_shape=(128, 128, 19),
+        input_shape=(256, 256, 1),
         num_classes=1,
         depth=4,
         init_filters=64,
@@ -238,4 +244,265 @@ class UNet:
         if pretrained_weights:
             model.load_weights(pretrained_weights)
 
+        return model
+
+    
+class AttentionUnet:
+    def __init__(
+        self,
+        input_shape=(256, 256, 1),
+        num_classes=1,
+        depth=4,
+        init_filters=64,
+        kernel_size=3,
+        pool_size=2,
+        dropout=0.5,
+        batchnorm=False,
+        activation="relu",
+        final_activation="sigmoid",
+    ):
+        self.input_shape = input_shape
+        self.num_classes = num_classes
+        self.depth = depth
+        self.init_filters = init_filters
+        self.kernel_size = kernel_size
+        self.pool_size = pool_size
+        self.dropout = dropout
+        self.batchnorm = batchnorm
+        self.activation = activation
+        self.final_activation = final_activation
+        self.model = self.build_model()
+
+    def attention_block(self, g, x, inter_channel):
+        theta_x = Conv2D(inter_channel, [1, 1], strides=[1, 1])(g)
+        phi_g = Conv2D(inter_channel, [1, 1], strides=[1, 1])(x)
+        f = tf.keras.layers.Activation("relu")(Add()([theta_x, phi_g]))
+        psi_f = Conv2D(1, [1, 1], strides=[1, 1])(f)
+        rate = tf.keras.layers.Activation("sigmoid")(psi_f)
+        att_x = Multiply()([x, rate])
+        return att_x
+
+    def conv_block(self, x, filters):
+        x = Conv2D(
+            filters,
+            kernel_size=self.kernel_size,
+            activation=self.activation,
+            padding="same",
+        )(x)
+        if self.batchnorm:
+            x = tf.keras.layers.BatchNormalization()(x)
+        x = Dropout(self.dropout)(x)
+        x = tf.keras.layers.Activation(self.activation)(x)
+        x = Conv2D(
+            filters,
+            kernel_size=self.kernel_size,
+            activation=self.activation,
+            padding="same",
+        )(x)
+        if self.batchnorm:
+            x = tf.keras.layers.BatchNormalization()(x)
+        # x = tf.keras.layers.Activation(self.activation)(x)
+        return x
+
+    def encoder_block(self, x, filters):
+        x = self.conv_block(x, filters)
+        p = MaxPooling2D((self.pool_size, self.pool_size))(x)
+        return x, p
+
+    def decoder_block(self, x, skip, filters):
+        x = UpSampling2D((2, 2))(x)
+        attention_layer = self.attention_block(x, skip, filters)
+        x = Concatenate()([x, attention_layer])
+        x = self.conv_block(x, filters)
+        x = Concatenate()([x, skip])
+        return x
+
+    def build_model(self):
+        inputs = Input(self.input_shape)
+        skips = []
+        x = inputs
+
+        # Downsampling
+        for i in range(self.depth):
+            x, p = self.encoder_block(x, self.init_filters * 2**i)
+            skips.append(x)
+            x = p
+        # Bottleneck
+        x = self.conv_block(x, self.init_filters * 2**self.depth)
+
+        # Upsampling
+        for i in reversed(range(self.depth)):
+            print("x shape is ", x.shape)
+            x = self.decoder_block(x, skips[i], self.init_filters * 2**i)
+
+        outputs = Conv2D(self.num_classes, (1, 1), activation=self.final_activation)(x)
+
+        return Model(inputs, outputs)
+
+class SegNet:
+    def __init__(
+        self,
+        input_shape,
+        num_classes,
+        init_filters=64,
+        kernel_size=3,
+        depth=4,
+        activation="relu",
+        batchnorm=False,
+        dropout=0.0,
+    ):
+        self.input_shape = input_shape
+        self.num_classes = num_classes
+        self.init_filters = init_filters
+        self.kernel_size = kernel_size
+        self.depth = depth
+        self.activation = activation
+        self.batchnorm = batchnorm
+        self.dropout = dropout
+
+    def encoder_block(self, input_tensor, num_filters):
+        encoder = Conv2D(
+            num_filters, (self.kernel_size, self.kernel_size), padding="same"
+        )(input_tensor)
+        if self.batchnorm:
+            encoder = BatchNormalization()(encoder)
+        encoder = Activation(self.activation)(encoder)
+        if self.dropout > 0:
+            encoder = Dropout(self.dropout)(encoder)
+        encoder_pool = MaxPooling2D((2, 2), strides=(2, 2))(encoder)
+        return encoder_pool, encoder
+
+    def decoder_block(self, input_tensor, num_filters):
+        decoder = UpSampling2D((2, 2))(input_tensor)
+        decoder = Conv2D(
+            num_filters, (self.kernel_size, self.kernel_size), padding="same"
+        )(decoder)
+        if self.batchnorm:
+            decoder = BatchNormalization()(decoder)
+        decoder = Activation(self.activation)(decoder)
+        if self.dropout > 0:
+            decoder = Dropout(self.dropout)(decoder)
+        return decoder
+
+    def build_model(self):
+        inputs = Input(shape=self.input_shape)
+
+        # Encoder part
+        output = inputs
+        for i in range(self.depth):
+            num_filters = self.init_filters * (2**i)
+            output, encoder = self.encoder_block(output, num_filters)
+
+        # Center part
+        center = Conv2D(
+            self.init_filters * (2**self.depth),
+            (self.kernel_size, self.kernel_size),
+            padding="same",
+        )(output)
+        if self.batchnorm:
+            center = BatchNormalization()(center)
+        center = Activation(self.activation)(center)
+
+        # Decoder part
+        output = center
+        for i in range(self.depth - 1, -1, -1):
+            num_filters = self.init_filters * (2**i)
+            output = self.decoder_block(output, num_filters)
+
+        # Output part
+        outputs = Conv2D(self.num_classes, (1, 1), activation="sigmoid")(output)
+
+        model = Model(inputs=[inputs], outputs=[outputs])
+        return model
+
+
+
+
+class AttentionSegNet:
+    def __init__(
+        self,
+        input_shape,
+        num_classes,
+        init_filters=64,
+        kernel_size=3,
+        depth=4,
+        activation="relu",
+        batchnorm=False,
+        dropout=0.0,
+    ):
+        self.input_shape = input_shape
+        self.num_classes = num_classes
+        self.init_filters = init_filters
+        self.kernel_size = kernel_size
+        self.depth = depth
+        self.activation = activation
+        self.batchnorm = batchnorm
+        self.dropout = dropout
+
+    def encoder_block(self, input_tensor, num_filters):
+        encoder = Conv2D(
+            num_filters, (self.kernel_size, self.kernel_size), padding="same"
+        )(input_tensor)
+        if self.batchnorm:
+            encoder = BatchNormalization()(encoder)
+        encoder = Activation(self.activation)(encoder)
+        if self.dropout > 0:
+            encoder = Dropout(self.dropout)(encoder)
+        encoder_pool = MaxPooling2D((2, 2), strides=(2, 2))(encoder)
+        return encoder_pool, encoder
+
+    def decoder_block(self, input_tensor, concat_tensor, num_filters):
+        decoder = UpSampling2D((2, 2))(input_tensor)
+        attention_layer = self.attention_block(decoder, concat_tensor, num_filters)
+        decoder = Concatenate()([decoder, attention_layer])  # Skip connection
+        decoder = Conv2D(
+            num_filters, (self.kernel_size, self.kernel_size), padding="same"
+        )(decoder)
+        if self.batchnorm:
+            decoder = BatchNormalization()(decoder)
+        decoder = Activation(self.activation)(decoder)
+        if self.dropout > 0:
+            decoder = Dropout(self.dropout)(decoder)
+        return decoder
+
+    def attention_block(self, g, x, inter_channel):
+        theta_x = Conv2D(inter_channel, [1, 1], strides=[1, 1])(g)
+        phi_g = Conv2D(inter_channel, [1, 1], strides=[1, 1])(x)
+        f = Activation("relu")(Add()([theta_x, phi_g]))
+        psi_f = Conv2D(1, [1, 1], strides=[1, 1])(f)
+        rate = Activation("sigmoid")(psi_f)
+        att_x = Multiply()([x, rate])
+        return att_x
+
+    def build_model(self):
+        inputs = Input(shape=self.input_shape)
+
+        # Encoder part
+        encoders = []
+        output = inputs
+        for i in range(self.depth):
+            num_filters = self.init_filters * (2**i)
+            output, encoder = self.encoder_block(output, num_filters)
+            encoders.append(encoder)
+
+        # Center part
+        center = Conv2D(
+            self.init_filters * (2**self.depth),
+            (self.kernel_size, self.kernel_size),
+            padding="same",
+        )(output)
+        if self.batchnorm:
+            center = BatchNormalization()(center)
+        center = Activation(self.activation)(center)
+
+        # Decoder part
+        output = center
+        for i in range(self.depth - 1, -1, -1):
+            num_filters = self.init_filters * (2**i)
+            output = self.decoder_block(output, encoders[i], num_filters)
+
+        # Output part
+        outputs = Conv2D(self.num_classes, (1, 1), activation="sigmoid")(output)
+
+        model = Model(inputs=[inputs], outputs=[outputs])
         return model

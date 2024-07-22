@@ -390,3 +390,26 @@ class MAE(tf.keras.metrics.MeanAbsoluteError):
     def reset_states(self):
         """Resets the metric state."""
         return super(MAE, self).reset_states()
+    
+    
+def root_mean_squared_error(y_true, y_pred):
+    return tf.sqrt(tf.reduce_mean(tf.square(y_pred - y_true)))
+
+def r_squared(y_true, y_pred):
+    residual = tf.reduce_sum(tf.square(y_true - y_pred))
+    total = tf.reduce_sum(tf.square(y_true - tf.reduce_mean(y_true)))
+    r2 = 1 - residual / (total + tf.keras.backend.epsilon())
+    return r2
+
+# Custom "accuracy" for regression
+def regression_accuracy(y_true, y_pred, threshold=0.1):
+    correct_predictions = tf.reduce_sum(tf.cast(tf.abs(y_pred - y_true) < threshold, tf.float32))
+    total_predictions = tf.cast(tf.size(y_true), tf.float32)
+    accuracy = correct_predictions / total_predictions
+    return accuracy
+
+# Custom "precision" for regression
+def regression_precision(y_true, y_pred):
+    mean_pred = tf.reduce_mean(y_pred)
+    precision = 1 - (tf.reduce_mean(tf.abs(y_pred - mean_pred)) / (tf.reduce_max(y_pred) - tf.reduce_min(y_pred) + tf.keras.backend.epsilon()))
+    return precision
