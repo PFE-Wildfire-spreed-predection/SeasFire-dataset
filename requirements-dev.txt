@@ -1,0 +1,7 @@
+# Minimal dev/test dependencies (used for local dev & CI)
+pytest
+numpy
+matplotlib
+pillow
+# If you want to enable TF tests in CI install an appropriate TF:
+# tensorflow  # uncomment to install large TF binary for model tests
